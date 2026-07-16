@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>TCG Pack Enlistment</title>
+  <style>
+    :root{
+      --bg:#f7f9fc; --card:#ffffff; --accent:#2b6cb0; --muted:#556;
+      --success:#2f855a;
+    }
+    body{
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      background: linear-gradient(180deg, var(--bg), #e9f0fb);
+      margin:0; padding:24px; color:var(--muted);
+      display:flex; align-items:flex-start; justify-content:center; min-height:100vh;
+    }
+    .container{
+      max-width:900px; width:100%;
+      display:grid; grid-template-columns: 1fr 360px; gap:20px;
+      align-items:start;
+    }
+    .card{
+      background:var(--card); border-radius:10px; padding:18px; box-shadow:0 6px 18px rgba(20,30,60,0.08);
+    }
+    h1{ margin:0 0 8px 0; font-size:1.25rem; color:#12314a }
+    p.lead{ margin:0 0 14px 0; color:#375069 }
+    label{ display:block; font-weight:600; margin-bottom:6px; font-size:0.9rem }
+    input[type="text"], textarea, select{
+      width:100%; padding:10px 12px; font-size:1rem; border-radius:6px; border:1px solid #d6e3f5;
+      background:#fbfdff; box-sizing:border-box; color:#123;
+    }
+    textarea{ min-height:80px; resize:vertical; }
+    .form-row{ margin-bottom:12px }
+    .actions{ display:flex; gap:8px; align-items:center; margin-top:8px }
+    button.primary{
+      background:var(--accent); color:#fff; border:0; padding:10px 14px; border-radius:8px; cursor:pointer;
+      font-weight:600;
+    }
+    button.ghost{
+      background:transparent; color:var(--accent); border:1px solid #d0e3fb; padding:8px 12px; border-radius:8px; cursor:pointer;
+    }
+    .note{ font-size:0.85rem; color:#556; margin-top:8px }
+    .sidebar .subtitle{ font-size:0.95rem; margin-bottom:8px; color:#234; }
+    table{ width:100%; border-collapse:collapse; font-size:0.9rem; }
+    th, td{ text-align:left; padding:8px 6px; border-bottom:1px solid #f0f5fb; }
+    .success{ color:var(--success); font-weight:700; margin-top:8px }
+    .hidden{ display:none; }
+    @media (max-width:880px){
+      .container{ grid-template-columns: 1fr; }
+      .sidebar{ order:2 }
+    }
+  </style>
+</head>
+<body>
+  <main class="container" aria-live="polite">
+    <section class="card main-form" aria-labelledby="enlist-heading">
+      <h1 id="enlist-heading">Join the TCG Enlistment List</h1>
+      <p class="lead">Enter your name, postal address, and which TCG pack you'd prefer. We keep entries local to this page — export when you're ready.</p>
+
+      <form id="enlistForm" novalidate>
+        <div class="form-row">
+          <label for="fullName">Full name</label>
+          <input id="fullName" name="fullName" type="text" required minlength="2" placeholder="Jane Doe" autocomplete="name" />
+        </div>
+
+        <div class="form-row">
+          <label for="address">Address</label>
+          <textarea id="address" name="address" required placeholder="Street, City, State/Region, Postal code, Country"></textarea>
+        </div>
+
+        <div class="form-row">
+          <label for="pack">Preferred TCG pack</label>
+          <select id="pack" name="pack" required>
+            <option value="">— choose a pack —</option>
+            <option>Booster Pack</option>
+            <option>Elite Pack</option>
+            <option>Vintage Pack</option>
+            <option>Starter Deck</option>
+            <option>Mystery Bundle</option>
+          </select>
+        </div>
+
+        <div class="actions" role="group" aria-label="Form actions">
+          <button class="primary" type="submit">Enlist</button>
+          <button class="ghost" type="button" id="resetBtn">Reset</button>
+          <span id="status" class="note" aria-live="polite"></span>
+        </div>
+
+        <p class="note">Privacy: this page stores entries locally in your browser. Use "Export CSV" in the sidebar to download them.</p>
+      </form>
+
+      <div id="thankYou" class="card hidden" style="margin-top:12px; background:#f0fff4; border:1px solid #daf6de;">
+        <p class="success" id="thanksText">Thanks — your entry was recorded.</p>
+      </div>
+    </section>
+
+    <aside class="card sidebar" aria-labelledby="sidebar-heading">
+      <h2 id="sidebar-heading" class="subtitle">Collected entries</h2>
+
+      <div style="margin-bottom:10px;">
+        <button id="exportCsv" class="primary" style="width:100%;">Export CSV</button>
+      </div>
+
+      <div style="margin-bottom:8px;">
+        <button id="clearAll" class="ghost" style="width:100%;">Clear all (local)</button>
+      </div>
+
+      <div style="max-height:56vh; overflow:auto;">
+        <table aria-describedby="sidebar-heading" id="entriesTable">
+          <thead>
+            <tr><th>Name</th><th>Pack</th><th>Address (partial)</th></tr>
+          </thead>
+          <tbody id="entriesBody">
+            <!-- entries appended here -->
+          </tbody>
+        </table>
+      </div>
+
+      <p class="note" style="margin-top:12px;">Tip: You can use the Export CSV button to download the list and then import it into a spreadsheet or send it to a server.</p>
+    </aside>
+  </main>
+
+  <script>
+    (function(){
+      const form = document.getElementById('enlistForm');
+      const fullName = document.getElementById('fullName');
+      const address = document.getElementById('address');
+      const pack = document.getElementById('pack');
+      const status = document.getElementById('status');
+      const thankYou = document.getElementById('thankYou');
+      const thanksText = document.getElementById('thanksText');
+      const entriesBody = document.getElementById('entriesBody');
+      const exportCsv = document.getElementById('exportCsv');
+      const resetBtn = document.getElementById('resetBtn');
+      const clearAll = document.getElementById('clearAll');
+
+      // storage key for local persistence
+      const STORAGE_KEY = 'tcg_enlistments_v1';
+      let entries = loadEntries();
+
+      function loadEntries(){
+        try{
+          const raw = localStorage.getItem(STORAGE_KEY);
+          return raw ? JSON.parse(raw) : [];
+        }catch(e){
+          console.warn('Could not load entries:', e);
+          return [];
+        }
+      }
+
+      function saveEntries(){
+        try{
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+        }catch(e){
+          console.warn('Could not save entries:', e);
+        }
+      }
+
+      function addEntry(e){
+        e.preventDefault();
+        // simple validity check
+        if(!fullName.value.trim() || !address.value.trim() || !pack.value){
+          status.textContent = 'Please complete all fields.';
+          status.style.color = 'crimson';
+          return;
+        }
+        const entry = {
+          id: Date.now(),
+          name: fullName.value.trim(),
+          address: address.value.trim(),
+          pack: pack.value,
+          createdAt: new Date().toISOString()
+        };
+        entries.push(entry);
+        saveEntries();
+        appendRow(entry);
+        form.reset();
+        status.textContent = '';
+        thanksText.textContent = 'Thanks — your entry was recorded.';
+        thankYou.classList.remove('hidden');
+        setTimeout(()=> thankYou.classList.add('hidden'), 2500);
+      }
+
+      function appendRow(entry){
+        const tr = document.createElement('tr');
+        const tdName = document.createElement('td');
+        tdName.textContent = entry.name;
+        const tdPack = document.createElement('td');
+        tdPack.textContent = entry.pack;
+        const tdAddr = document.createElement('td');
+        // show truncated address for table
+        tdAddr.textContent = entry.address.length > 40 ? entry.address.slice(0,40) + '…' : entry.address;
+        tr.appendChild(tdName);
+        tr.appendChild(tdPack);
+        tr.appendChild(tdAddr);
+        entriesBody.appendChild(tr);
+      }
+
+      function refreshTable(){
+        entriesBody.innerHTML = '';
+        entries.forEach(appendRow);
+      }
+
+      function exportToCSV(){
+        if(entries.length === 0){
+          alert('No entries to export.');
+          return;
+        }
+        const header = ['Name','Address','Preferred Pack','Created At'];
+        const rows = entries.map(e => [escapeCsv(e.name), escapeCsv(e.address), escapeCsv(e.pack), e.createdAt]);
+        const csvContent = [header.join(','), ...rows.map(r => r.join(','))].join('\\n');
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        const ts = new Date().toISOString().replace(/[:.]/g,'-');
+        a.download = `tcg-enlistments-${ts}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      }
+
+      function escapeCsv(val){
+        if(val == null) return '';
+        const s = String(val);
+        // wrap in quotes if contains comma / newline / quote
+        if(/[",\\n]/.test(s)){
+          return '"' + s.replace(/"/g,'""') + '"';
+        }
+        return s;
+      }
+
+      form.addEventListener('submit', addEntry);
+      exportCsv.addEventListener('click', exportToCSV);
+      resetBtn.addEventListener('click', ()=> { form.reset(); status.textContent=''; });
+      clearAll.addEventListener('click', ()=>{
+        if(!confirm('Clear all saved entries from this browser? This cannot be undone.')) return;
+        entries = [];
+        saveEntries();
+        refreshTable();
+      });
+
+      // initial render
+      refreshTable();
+
+      // accessibility: focus first invalid on submit if browser builtin validation prevents submit
+      form.addEventListener('invalid', function(ev){
+        ev.preventDefault();
+        ev.target.focus();
+        status.textContent = 'Please correct the highlighted field.';
+        status.style.color = 'crimson';
+      }, true);
+    })();
+  </script>
+</body>
+</html>
